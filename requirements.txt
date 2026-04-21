@@ -1,0 +1,6 @@
+flask
+werkzeug
+bilibili-api-python
+nest_asyncio
+psycopg2-binary
+python-dotenv

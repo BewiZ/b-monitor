@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>B站回复数实时监控</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.min.js"></script>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; max-width: 800px; margin: 0 auto; padding: 20px; }
+        .input-group { margin-bottom: 20px; }
+        input[type="text"] { padding: 8px; width: 200px; margin-right: 10px; }
+        button { padding: 8px 16px; cursor: pointer; }
+        #status { margin-top: 10px; color: #666; }
+        .chart-container { position: relative; height: 400px; margin-top: 20px; }
+    </style>
+</head>
+<body>
+    <h1>B站回复数实时监控</h1>
+    
+    <div class="input-group">
+        <input type="text" id="bvInput" placeholder="输入 BV 号 (如 BV1xx...)">
+        <button onclick="updateData()">更新数据</button>
+        <button onclick="resetZoom()">重置图表</button>
+    </div>
+    
+    <div id="status"></div>
+    
+    <div class="chart-container">
+        <canvas id="replyChart"></canvas>
+    </div>
+
+    <script>
+        let chart;
+        const savedBv = localStorage.getItem('bv_id') || '';
+        document.getElementById('bvInput').value = savedBv;
+
+        // 初始化图表
+        function initChart() {
+            const ctx = document.getElementById('replyChart').getContext('2d');
+            chart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [{
+                        label: '回复数',
+                        data: [],
+                        borderColor: 'rgb(75, 192, 192)',
+                        tension: 0.1,
+                        fill: false
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        zoom: {
+                            zoom: {
+                                wheel: { enabled: true },
+                                pinch: { enabled: true },
+                                mode: 'xy'
+                            },
+                            pan: {
+                                enabled: true,
+                                mode: 'xy'
+                            }
+                        }
+                    },
+                    scales: {
+                        x: { title: { display: true, text: '时间' } },
+                        y: { title: { display: true, text: '回复数' }, beginAtZero: false }
+                    }
+                }
+            });
+        }
+
+        // 加载历史数据
+        async function loadRecords() {
+            const bvId = document.getElementById('bvInput').value.trim();
+            if (!bvId) return;
+
+            try {
+                const res = await fetch(`/api/records?bv_id=${encodeURIComponent(bvId)}`);
+                const records = await res.json();
+                
+                chart.data.labels = records.map(r => r.timestamp);
+                chart.data.datasets[0].data = records.map(r => r.reply_count);
+                chart.update('none'); // 'none' 表示不重置缩放状态
+            } catch (e) {
+                console.error(e);
+            }
+        }
+
+        // 更新数据
+        async function updateData() {
+            const bvId = document.getElementById('bvInput').value.trim();
+            if (!bvId) {
+                alert('请输入 BV 号');
+                return;
+            }
+
+            localStorage.setItem('bv_id', bvId);
+            document.getElementById('status').textContent = '正在获取...';
+
+            try {
+                const res = await fetch('/api/update', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ bv_id: bvId })
+                });
+                
+                const data = await res.json();
+                if (data.success) {
+                    document.getElementById('status').textContent = `更新成功！当前回复数: ${data.reply_count}`;
+                    loadRecords(); // 重新加载以显示最新点
+                } else {
+                    document.getElementById('status').textContent = `错误: ${data.error}`;
+                }
+            } catch (e) {
+                document.getElementById('status').textContent = `请求失败: ${e.message}`;
+            }
+        }
+
+        // 重置缩放
+        function resetZoom() {
+            chart.resetZoom();
+        }
+
+        // 页面加载完成后初始化
+        initChart();
+        if (savedBv) loadRecords();
+    </script>
+</body>
+</html>
